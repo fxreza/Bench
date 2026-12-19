@@ -87,9 +87,11 @@ public final class SettingsSync: ObservableObject {
         "piko.importedFromPiko",
     ]
 
-    /// Prefixes that never travel: the sync's own switch and identity, and
-    /// which build each permission was last granted to on this Mac.
-    public static let excludedPrefixes = ["bench.settingsSync.", "bench.permissions."]
+    /// Prefixes that never travel: the sync's own switch and identity, which
+    /// build each permission was last granted to on this Mac, and where this
+    /// Mac keeps the Bench folder in iCloud Drive (the synced settings live
+    /// inside that folder, so it cannot be one of them).
+    public static let excludedPrefixes = ["bench.settingsSync.", "bench.permissions.", "bench.cloudDrive."]
 
     /// Whether a defaults key takes part in sync.
     public static func isSynced(_ key: String) -> Bool {
@@ -301,6 +303,13 @@ public final class SettingsSync: ObservableObject {
                 MainActor.assumeIsolated { self?.localDefaultsChanged() }
             }
         }
+        settingChanged()
+    }
+
+    /// Starts again after `stop()` when sync is on, e.g. once the Bench
+    /// folder has moved (`CloudDriveLocation`).
+    public func restartIfEnabled() {
+        lastRemoteFingerprint = nil
         settingChanged()
     }
 

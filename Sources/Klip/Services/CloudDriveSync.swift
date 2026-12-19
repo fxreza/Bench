@@ -175,6 +175,8 @@ final class CloudDriveSync: ObservableObject {
     private var deviceWatchers: [String: DispatchSourceFileSystemObject] = [:]
     private var pollTimer: Timer?
     private var settingsObserver: NSObjectProtocol?
+    /// Stop before the Bench folder moves, start again after (`CloudDriveLocation`).
+    private var folderObservers: [NSObjectProtocol] = []
     private var lastRemoteFingerprint: String?
     private var isRunning = false
 
@@ -218,6 +220,9 @@ final class CloudDriveSync: ObservableObject {
         if let observer = settingsObserver {
             NotificationCenter.default.removeObserver(observer)
         }
+        for observer in folderObservers {
+            NotificationCenter.default.removeObserver(observer)
+        }
     }
 
     /// Called once by `KlipFeature` with the module's store.
@@ -246,6 +251,20 @@ final class CloudDriveSync: ObservableObject {
             ) { [weak self] _ in
                 MainActor.assumeIsolated { self?.syncSettingsChanged() }
             }
+        }
+        if folderObservers.isEmpty {
+            let center = NotificationCenter.default
+            folderObservers = [
+                center.addObserver(forName: .benchCloudFolderWillChange, object: nil, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.stop() }
+                },
+                center.addObserver(forName: .benchCloudFolderDidChange, object: nil, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated {
+                        self?.lastRemoteFingerprint = nil
+                        self?.syncSettingsChanged()
+                    }
+                },
+            ]
         }
         syncSettingsChanged()
     }

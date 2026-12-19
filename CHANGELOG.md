@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.0 (2026-12-18)
+
+### Added
+
+- The Bench folder in iCloud Drive (which holds the synced settings and Klip's history) can now sit in any folder of iCloud Drive, not only at the top. Settings > General > iCloud Sync > Bench folder shows where it is; Change… picks a folder (a new one can be made in the picker) and moves the Bench folder into it, and Default moves it back to the top. The folder is moved, never copied, and both syncs pause during the move. The choice is per Mac and is not synced, so pick the same folder on your other Macs: if the Bench folder is already there, Bench uses it, and says so if an old copy was left behind.
+
+### Changed
+
+- Settings > General and Klip > Sync show the Bench folder's real place in iCloud Drive instead of a fixed "Bench/Settings" or "Bench/Klip".
+
 ## 0.5.2 (2026-11-16)
 
 ### Changed

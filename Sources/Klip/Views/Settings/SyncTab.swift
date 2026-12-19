@@ -12,6 +12,7 @@ import BenchCore
 struct SyncTab: View {
     @ObservedObject private var settings = SettingsManager.shared
     @ObservedObject private var sync: CloudDriveSync
+    @ObservedObject private var location = CloudDriveLocation.shared
 
     @State private var showingRemoveAll = false
     @State private var removeAllConfirmation = ""
@@ -24,6 +25,8 @@ struct SyncTab: View {
     init(sync: CloudDriveSync? = nil) {
         self.sync = sync ?? .shared
     }
+
+    private var klipFolder: String { location.displayPath(sub: CloudDriveSync.folderName) }
 
     var body: some View {
         Form {
@@ -40,8 +43,8 @@ struct SyncTab: View {
                         .foregroundStyle(.orange)
                 } else {
                     Text(Features.tagsEnabled
-                         ? "Your history is mirrored into the Bench/Klip folder in iCloud Drive. Each Mac writes only its own snapshot, so nothing is ever overwritten; deletes, locks, tags and folders travel with it."
-                         : "Your history is mirrored into the Bench/Klip folder in iCloud Drive. Each Mac writes only its own snapshot, so nothing is ever overwritten; deletes, locks and folders travel with it.")
+                         ? "Your history is mirrored into \(klipFolder). Each Mac writes only its own snapshot, so nothing is ever overwritten; deletes, locks, tags and folders travel with it. Change where the Bench folder is kept in Bench Settings > General."
+                         : "Your history is mirrored into \(klipFolder). Each Mac writes only its own snapshot, so nothing is ever overwritten; deletes, locks and folders travel with it. Change where the Bench folder is kept in Bench Settings > General.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -140,7 +143,7 @@ struct SyncTab: View {
                 }
                 .disabled(!sync.isAvailable)
 
-                Text("Removing this Mac's copy leaves shared attachments in place; removing all data deletes the whole Bench/Klip folder from iCloud Drive. Neither touches the history on this Mac.")
+                Text("Removing this Mac's copy leaves shared attachments in place; removing all data deletes the whole \(klipFolder) folder. Neither touches the history on this Mac.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -218,7 +221,7 @@ struct SyncTab: View {
             Text("Remove all Klip cloud data?")
                 .font(.klip(.sidebarTitle).bold())
 
-            Text("This deletes the entire Bench/Klip folder from iCloud Drive: every Mac's snapshot and every synced image, text and file. Your history on this Mac is not touched, but your other Macs lose anything they have not already downloaded.")
+            Text("This deletes the entire \(klipFolder) folder: every Mac's snapshot and every synced image, text and file. Your history on this Mac is not touched, but your other Macs lose anything they have not already downloaded.")
                 .font(.klip(.caption))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

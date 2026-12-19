@@ -9,6 +9,7 @@ struct GeneralPane: View {
     @ObservedObject private var appearance = AppearanceSettings.shared
     @ObservedObject private var registry = FeatureRegistry.shared
     @ObservedObject private var sync = SettingsSync.shared
+    @ObservedObject private var location = CloudDriveLocation.shared
     @StateObject private var dock = DockSpacerModel()
     @State private var launchAtLoginError: String?
     @State private var now = Date()
@@ -87,7 +88,7 @@ struct GeneralPane: View {
                         .font(.caption)
                         .foregroundStyle(.orange)
                 } else {
-                    Text("Every module's settings and shortcuts are mirrored into the Bench/Settings folder in iCloud Drive. Each Mac writes only its own file, and for each setting the latest change wins. Klip's clipboard history has its own switch under Klip > Sync.")
+                    Text("Every module's settings and shortcuts are mirrored into \(location.displayPath(sub: "Settings")). Each Mac writes only its own file, and for each setting the latest change wins. Klip's clipboard history has its own switch under Klip > Sync.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -111,6 +112,8 @@ struct GeneralPane: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
+                cloudFolderRow
+
                 TextField("This Mac's name", text: $sync.deviceName)
                 Text("Shown in the sync status on your other Macs.")
                     .font(.caption)
@@ -120,7 +123,7 @@ struct GeneralPane: View {
                     sync.removeThisDeviceFromCloud()
                 }
                 .disabled(!sync.isAvailable)
-                Text("Deletes only this Mac's file in the Bench/Settings folder. Nothing on this Mac changes.")
+                Text("Deletes only this Mac's file in \(location.displayPath(sub: "Settings")). Nothing on this Mac changes.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -147,6 +150,62 @@ struct GeneralPane: View {
             dock.startWatching()
         }
         .onDisappear { dock.stopWatching() }
+    }
+
+    // MARK: - iCloud folder
+
+    /// Where the Bench folder sits in iCloud Drive, with Change and Default.
+    @ViewBuilder
+    private var cloudFolderRow: some View {
+        LabeledContent("Bench folder") {
+            HStack(spacing: 8) {
+                if location.isMoving {
+                    ProgressView().controlSize(.small)
+                }
+                Text(location.displayPath())
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .help(location.displayPath())
+                Button("Change…") { chooseCloudFolder() }
+                    .disabled(!sync.isAvailable || location.isMoving)
+                if !location.parent.isEmpty {
+                    Button("Default") { location.resetToDefault() }
+                        .disabled(!sync.isAvailable || location.isMoving)
+                        .help("Move the Bench folder back to the top of iCloud Drive.")
+                }
+            }
+        }
+        Text("Bench keeps its Settings and Klip folders in this folder. Choose any folder in iCloud Drive and the Bench folder moves into it. This is set per Mac: choose the same folder on your other Macs.")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        if let error = location.error {
+            Text(error)
+                .font(.caption)
+                .foregroundStyle(.orange)
+                .fixedSize(horizontal: false, vertical: true)
+        } else if let note = location.note {
+            Text(note)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func chooseCloudFolder() {
+        let panel = NSOpenPanel()
+        panel.title = "Choose Folder for Bench"
+        panel.message = "Choose the folder in iCloud Drive to keep the Bench folder in."
+        panel.prompt = "Choose"
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.directoryURL = location.parentURL
+        NSApp.activate(ignoringOtherApps: true)
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        location.change(toPicked: url)
     }
 
     private var syncStatusLine: String {

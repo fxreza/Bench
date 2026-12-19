@@ -24,6 +24,65 @@ enum CloudDriveTests {
                 try expect(!CloudDrive.migrateLegacyFolder(named: "Klip", in: cloud), "nothing left to move")
             }
         }),
+        ("Bench folder can sit in a subfolder", {
+            let container = URL(fileURLWithPath: "/tmp/cloud", isDirectory: true)
+            try expectEqual(CloudDrive.benchRoot(in: container, parent: "").path, "/tmp/cloud/Bench")
+            try expectEqual(CloudDrive.benchRoot(in: container, parent: "Backups/Mac").path, "/tmp/cloud/Backups/Mac/Bench")
+            try expectEqual(CloudDrive.displayPath(parent: "Backups/Mac", sub: "Klip"), "iCloud Drive › Backups › Mac › Bench › Klip")
+            try expectEqual(CloudDrive.displayPath(parent: ""), "iCloud Drive › Bench")
+        }),
+        ("parent paths are normalised and kept inside iCloud Drive", {
+            try expectEqual(CloudDrive.normalizedParent("/Backups//Mac/./"), "Backups/Mac")
+            try expectEqual(CloudDrive.normalizedParent(""), "")
+            try expect(CloudDrive.normalizedParent("Backups/../..") == nil, "no ..")
+            try expect(CloudDrive.normalizedParent(".Trash") == nil, "no hidden folders")
+            let container = URL(fileURLWithPath: "/tmp/cloud", isDirectory: true)
+            try expectEqual(CloudDrive.relativeParent(of: URL(fileURLWithPath: "/tmp/cloud/Backups/Mac"), container: container), "Backups/Mac")
+            try expectEqual(CloudDrive.relativeParent(of: container, container: container), "")
+            try expect(CloudDrive.relativeParent(of: URL(fileURLWithPath: "/tmp/cloudy/x"), container: container) == nil, "sibling is outside")
+            try expect(CloudDrive.relativeParent(of: URL(fileURLWithPath: "/Users"), container: container) == nil, "outside")
+        }),
+        ("the Bench folder cannot move into itself", {
+            try expect(CloudDrive.problem(movingFrom: "", to: "Bench") != nil, "into itself")
+            try expect(CloudDrive.problem(movingFrom: "", to: "Bench/Sub") != nil, "into its subfolder")
+            try expect(CloudDrive.problem(movingFrom: "A", to: "A/Bench/x") != nil, "into itself, nested")
+            try expect(CloudDrive.problem(movingFrom: "", to: "Benchmarks") == nil, "a look-alike name is fine")
+            try expect(CloudDrive.problem(movingFrom: "A/B", to: "A") == nil, "up is fine")
+        }),
+        ("relocate moves the whole folder", {
+            try withTempDir { cloud in
+                let fm = FileManager.default
+                let file = cloud.appendingPathComponent("Bench/Settings/devices/x/settings.plist")
+                try fm.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try Data("x".utf8).write(to: file)
+
+                try expectEqual(try CloudDrive.relocate(from: "", to: "Backups/Mac", in: cloud), .moved)
+                try expect(fm.fileExists(atPath: cloud.appendingPathComponent("Backups/Mac/Bench/Settings/devices/x/settings.plist").path), "file travelled")
+                try expect(!fm.fileExists(atPath: cloud.appendingPathComponent("Bench").path), "old folder is gone")
+
+                try expectEqual(try CloudDrive.relocate(from: "Backups/Mac", to: "", in: cloud), .moved)
+                try expect(fm.fileExists(atPath: file.path), "and back")
+            }
+        }),
+        ("relocate adopts a Bench folder already at the destination", {
+            try withTempDir { cloud in
+                let fm = FileManager.default
+                try fm.createDirectory(at: cloud.appendingPathComponent("Bench/Klip"), withIntermediateDirectories: true)
+                try fm.createDirectory(at: cloud.appendingPathComponent("New/Bench/Klip"), withIntermediateDirectories: true)
+                let outcome = try CloudDrive.relocate(from: "", to: "New", in: cloud)
+                try expectEqual(outcome, .adopted(leftover: CloudDrive.benchRoot(in: cloud, parent: "")))
+                try expect(fm.fileExists(atPath: cloud.appendingPathComponent("Bench/Klip").path), "old one untouched")
+            }
+        }),
+        ("relocate with nothing to move just switches", {
+            try withTempDir { cloud in
+                try expectEqual(try CloudDrive.relocate(from: "", to: "New", in: cloud), .switched)
+                try expect(!FileManager.default.fileExists(atPath: cloud.appendingPathComponent("New").path), "nothing created")
+            }
+        }),
+        ("the folder setting never syncs", {
+            try expect(!SettingsSync.isSynced(CloudDrive.parentFolderKey), "per-Mac")
+        }),
         ("legacy folder is left alone when the new one exists", {
             try withTempDir { cloud in
                 let fm = FileManager.default
